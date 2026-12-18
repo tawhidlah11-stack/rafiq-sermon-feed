@@ -22,8 +22,18 @@ def extract(html):
         if d.weekday()==4 and title: candidates.append(dict(date=date,title=title,url=url))
     if not candidates: raise ValueError('No recognized sermon')
     return max(candidates,key=lambda x:x['date'])
+def https_official(url):
+    u=urllib.parse.urlparse(url)
+    hosts=('habous.gov.ma','www.habous.gov.ma','cso.ma','www.cso.ma')
+    if u.hostname not in hosts or u.username or u.password or u.port is not None or u.scheme not in ('http','https'):
+        raise ValueError('Unexpected origin')
+    host='www.habous.gov.ma' if u.hostname=='habous.gov.ma' else u.netloc
+    return urllib.parse.urlunparse(u._replace(scheme='https',netloc=host))
+
 def fetch(url,limit):
-    with urllib.request.urlopen(url,timeout=30) as r:
+    req=urllib.request.Request(https_official(url),headers={'User-Agent':'RafiqImam/4.2 (Android)'})
+    with urllib.request.urlopen(req,timeout=30) as r:
+        if urllib.parse.urlparse(r.url).scheme!='https': raise ValueError('Insecure redirect')
         if urllib.parse.urlparse(r.url).hostname not in ('habous.gov.ma','www.habous.gov.ma','cso.ma','www.cso.ma'): raise ValueError('Unexpected host')
         data=r.read(limit+1)
         if len(data)>limit: raise ValueError('Too large')
@@ -59,7 +69,7 @@ def council():
             if 'رابط الخطبة' not in label: continue
             if urllib.parse.urlparse(url).hostname not in ('cso.ma','www.cso.ma'): continue
             if fetch(url,24000000).startswith(b'%PDF-'):
-                return dict(date=d.isoformat(),title=title,url=url,source='cso.ma')
+                return dict(date=d.isoformat(),title=title,url=https_official(url),source='cso.ma')
     raise ValueError('No recent verified council PDF')
 def ministry():
     item=extract(fetch(SITE,4000000).decode('utf-8'))
